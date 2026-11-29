@@ -90,6 +90,9 @@ def default_registry() -> Registry:
         # Providers registered here on first access to avoid import cycles.
         from skudio.components.providers.sklearn.register import register_sklearn_components
         register_sklearn_components(_default_registry)
+
+        from skudio.components.providers.builtin import register_builtin_components
+        register_builtin_components(_default_registry)
     return _default_registry
 
 
