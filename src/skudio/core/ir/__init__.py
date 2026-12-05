@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from skudio.core.ir.canonical import canonical_json
+from skudio.core.ir.execution import execution_order
 from skudio.core.ir.edges import Edge, NodeRef
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node, NODE_KINDS, NodeKind, UIHints
@@ -28,6 +29,7 @@ __all__ = [
     "ParamValue",
     "Edge",
     "NodeRef",
+    "execution_order",
     "Graph",
     "Node",
     "NODE_KINDS",
@@ -41,4 +43,3 @@ __all__ = [
     "ComponentRef",
     "DatasetRef",
 ]
-

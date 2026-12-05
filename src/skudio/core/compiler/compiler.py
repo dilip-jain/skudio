@@ -17,6 +17,7 @@ from typing import Any
 
 from skudio.components.registry import Registry, default_registry
 from skudio.core.errors import CompilerError, RegistryError
+from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue, Reference, SearchSpace
@@ -34,7 +35,7 @@ def _compile_pipeline(graph: Graph, reg: Registry, root: Graph) -> Any:
 
     steps: list[tuple[str, Any]] = []
     search_node: Node | None = None
-    for node in graph.nodes:
+    for node in execution_order(graph):
         if node.kind == "dataset":
             continue
         if node.kind == "search":

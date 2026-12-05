@@ -74,6 +74,27 @@ def test_linear_pipeline_step_names_match_ids() -> None:
     assert [name for name, _ in p.steps] == ["scaler", "lr"]
 
 
+def test_edge_order_wins_over_serialized_node_order() -> None:
+    """Test: Edge order wins over serialized node order."""
+    from sklearn.pipeline import Pipeline  # pylint: disable=import-outside-toplevel
+
+    scaler = Node(
+        id="scaler",
+        kind="transformer",
+        component=ComponentRef(provider="sklearn", qualname="sklearn.preprocessing.StandardScaler"),
+    )
+    graph = Graph(
+        id="g",
+        name="reordered",
+        nodes=[_dataset_node(), _lr_node(), scaler],
+        edges=[_edge("data", "scaler"), _edge("scaler", "lr")],
+    )
+
+    g = compile_graph(graph)
+    assert isinstance(g, Pipeline)
+    assert [name for name, _ in g.steps] == ["scaler", "lr"]
+
+
 def test_random_state_propagates_from_graph_root() -> None:
     """Test: Graph random_state must propagate."""
     graph = Graph(
@@ -171,6 +192,6 @@ def test_column_transformer_preserves_column_lists() -> None:
     ct_step = p.steps[0][1]
     assert isinstance(ct_step, ColumnTransformer)
 
-    cols_by_name = {name: cols for name, _, cols in ct_step.transformers}
+    cols_by_name = {name: cols for name, _, cols in getattr(ct_step, "transformers")}
     assert cols_by_name["num"] == ["a", "b"]
     assert cols_by_name["cat"] == ["x"]

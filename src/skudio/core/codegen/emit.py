@@ -15,6 +15,7 @@ from typing import Any
 from skudio.components import Task
 from skudio.components.registry import Registry, default_registry
 from skudio.core.errors import CodegenError, RegistryError
+from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue
@@ -67,7 +68,7 @@ def _collect_imports(graph: Graph) -> dict[str, set[str]]:
 
 def _needs_pipeline_wrapper(graph: Graph) -> bool:
     """Determine if the top-level graph needs to be wrapped in a Pipeline."""
-    steps = [n for n in _iter_nodes(graph) if n.kind not in ("dataset", "search")]
+    steps = [n for n in execution_order(graph) if n.kind not in ("dataset", "search")]
     return len(steps) > 1
 
 def _iter_nodes(graph: Graph) -> list[Node]:
@@ -83,7 +84,7 @@ def _emit_graph(graph: Graph, *, reg: Registry, root: Graph) -> ast.expr:
     """Emit an AST for the given graph."""
     steps: list[tuple[str, ast.expr]] = []
     search_node: Node | None = None
-    for node in _iter_nodes(graph):
+    for node in execution_order(graph):
         if node.kind == "search":
             if search_node is not None:
                 raise CodegenError("Multiple search nodes in the same graph are not supported.")

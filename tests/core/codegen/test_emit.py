@@ -114,6 +114,17 @@ def test_linear_emit_parses_and_contains_expected_calls() -> None:
     assert "LogisticRegression(C=1.0, max_iter=200)" in code
     assert "StandardScaler()" in code
 
+def test_reordered_nodes_edge_order() -> None:
+    """Test: Generated pipeline follows edge order."""
+    graph = _linear_graph()
+    graph.nodes = [graph.nodes[0], graph.nodes[2], graph.nodes[1]]  # reorder nodes
+
+    code = emit_module(graph)
+    first = code.index("StandardScaler()")
+    second = code.index("LogisticRegression(")
+
+    assert first < second
+
 def test_ct_emit_parses_and_uses_column_transformer() -> None:
     """Test: Emit ColumnTransformer."""
     code = emit_module(_ct_graph())
