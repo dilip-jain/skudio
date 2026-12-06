@@ -1,4 +1,4 @@
-"""Graph-shape rules: unique ids, edge references, acyclicity."""
+"""Graph-shape rules: unique ids, edges, topology, acyclicity."""
 
 from __future__ import annotations
 
@@ -12,11 +12,71 @@ def check_graph_shape(graph: Graph) -> list[ValidationIssue]:
     issues: list[ValidationIssue] = []
     issues.extend(_check_unique_ids(graph, path=""))
     issues.extend(_check_edges_reference_existing(graph, path=""))
+    issues.extend(_check_duplicate_edges(graph, path=""))
+    issues.extend(_check_input_cardinality(graph, path=""))
+    issues.extend(_check_connectivity(graph, path=""))
     issues.extend(_check_acyclic(graph, path=""))
     for node in graph.nodes:
         if node.children is not None:
             issues.extend(check_graph_shape(node.children))
     return issues
+
+
+def _check_duplicate_edges(graph: Graph, path: str) -> list[ValidationIssue]:
+    """Reject repeated edges, which otherwise inflate port cardinality."""
+    seen: set[tuple[str, str, str, str]] = set()
+    issues: list[ValidationIssue] = []
+    for index, edge in enumerate(graph.edges):
+        key = (edge.src.node_id, edge.src.port, edge.dst.node_id, edge.dst.port)
+        if key in seen:
+            issues.append(ValidationIssue(
+                severity="error",
+                code="graph.duplicate_edge",
+                path=f"{path}.edges[{index}]",
+                message="duplicate edge",
+            ))
+        seen.add(key)
+    return issues
+
+
+def _check_input_cardinality(graph: Graph, path: str) -> list[ValidationIssue]:
+    """Reject multiple edges targeting the same input port."""
+    incoming: dict[tuple[str, str], list[int]] = {}
+    for index, edge in enumerate(graph.edges):
+        incoming.setdefault((edge.dst.node_id, edge.dst.port), []).append(index)
+
+    issues: list[ValidationIssue] = []
+    for (node_id, port), indexes in incoming.items():
+        if len(indexes) > 1:
+            issues.append(ValidationIssue(
+                severity="error",
+                code="graph.multiple_incoming_edges",
+                path=f"{path}.edges[{indexes[-1]}].dst",
+                message=f"input port {node_id}.{port} has multiple incoming edges",
+            ))
+    return issues
+
+
+def _check_connectivity(graph: Graph, path: str) -> list[ValidationIssue]:
+    """Reject isolated nodes when edges declare an executable topology."""
+    if not graph.edges:
+        return []
+
+    connected: set[str] = set()
+    for edge in graph.edges:
+        connected.add(edge.src.node_id)
+        connected.add(edge.dst.node_id)
+
+    return [
+        ValidationIssue(
+            severity="error",
+            code="graph.disconnected_node",
+            path=f"{path}.nodes[{index}].id",
+            message=f"node {node.id!r} is disconnected from the executable graph",
+        )
+        for index, node in enumerate(graph.nodes)
+        if node.id not in connected
+    ]
 
 
 def _check_unique_ids(graph: Graph, path: str) -> list[ValidationIssue]:
