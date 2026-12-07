@@ -19,10 +19,15 @@ from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue
+from skudio.core.validator import validate, validation_context
 
 
 def emit_module(graph: Graph, *, registry: Registry | None = None) -> str:
     """Emit a Python module that builds a sklearn pipeline from an IR Graph."""
+    report = validate(graph)
+    if not report.ok:
+        raise CodegenError("Graph validation failed", context=validation_context(report))
+
     reg = registry or default_registry()
     imports = _collect_imports(graph)
     body = _emit_graph(graph, reg=reg, root=graph)

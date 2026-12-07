@@ -153,6 +153,8 @@ def test_explicit_param_beats_graph_random_state_in_codegen() -> None:
         id="scaler",
         kind="transformer",
         component=ComponentRef(provider="sklearn", qualname="sklearn.preprocessing.StandardScaler"),
+        inputs=[PortSpec(name="in", type="dataframe")],
+        outputs=[PortSpec(name="out", type="dataframe")],
     )
 
     lr = Node(
@@ -162,6 +164,7 @@ def test_explicit_param_beats_graph_random_state_in_codegen() -> None:
             provider="sklearn", qualname="sklearn.linear_model.LogisticRegression"
         ),
         params={"random_state": LiteralValue(value=7)},
+        inputs=[PortSpec(name="in", type="dataframe")],
     )
 
     g = Graph(

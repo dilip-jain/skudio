@@ -117,3 +117,42 @@ def test_literal_params() -> None:
 
     r = validate(Graph(id="g", name="t", nodes=[n]))
     assert r.ok
+
+
+def test_duplicate_edges_flagged() -> None:
+    """Test: Duplicate edges are rejected."""
+    graph = _linear(["data", "model"])
+    graph.edges.append(graph.edges[0])
+
+    report = validate(graph)
+
+    assert any(i.code == "graph.duplicate_edge" for i in report.issues)
+
+
+def test_multiple_edges_to_single_input_flagged() -> None:
+    """Test: Single input ports cannot have multiple incoming edges."""
+    graph = _linear(["data", "model"])
+    extra = Node(
+        id="other",
+        kind="dataset",
+        outputs=[PortSpec(name="out", type="dataframe")],
+    )
+    graph.nodes.append(extra)
+    graph.edges.append(Edge(
+        src=NodeRef(node_id="other", port="out"),
+        dst=NodeRef(node_id="model", port="in"),
+    ))
+
+    report = validate(graph)
+
+    assert any(i.code == "graph.multiple_incoming_edges" for i in report.issues)
+
+
+def test_disconnected_node_flagged_when_edges_exist() -> None:
+    """Test: An isolated node is rejected from an executable graph."""
+    graph = _linear(["data", "model"])
+    graph.nodes.append(Node(id="isolated", kind="dataset"))
+
+    report = validate(graph)
+
+    assert any(i.code == "graph.disconnected_node" for i in report.issues)

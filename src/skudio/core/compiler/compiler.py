@@ -21,10 +21,15 @@ from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue, Reference, SearchSpace
+from skudio.core.validator import validate, validation_context
 
 
 def compile_graph(graph: Graph, *, registry: Registry | None = None) -> Any:
     """Compile the graph and return the terminal sklearn estimator"""
+    report = validate(graph)
+    if not report.ok:
+        raise CompilerError("Graph validation failed", context=validation_context(report))
+
     reg = registry or default_registry()
     return _compile_pipeline(graph, reg, graph)
 

@@ -62,6 +62,8 @@ def test_linear_pipeline_step_names_match_ids() -> None:
         id="scaler",
         kind="transformer",
         component=ComponentRef(provider="sklearn", qualname="sklearn.preprocessing.StandardScaler"),
+        inputs=[PortSpec(name="in", type="dataframe")],
+        outputs=[PortSpec(name="out", type="dataframe")],
     )
     graph = Graph(
         id="g",
@@ -82,6 +84,8 @@ def test_edge_order_wins_over_serialized_node_order() -> None:
         id="scaler",
         kind="transformer",
         component=ComponentRef(provider="sklearn", qualname="sklearn.preprocessing.StandardScaler"),
+        inputs=[PortSpec(name="in", type="dataframe")],
+        outputs=[PortSpec(name="out", type="dataframe")],
     )
     graph = Graph(
         id="g",
@@ -137,6 +141,7 @@ def test_component_without_random_state_slot_is_untouched() -> None:
                     provider="sklearn",
                     qualname="sklearn.naive_bayes.GaussianNB",
                 ),
+                inputs=[PortSpec(name="in", type="dataframe")],
             ),
         ],
         edges=[_edge("data", "nb")],

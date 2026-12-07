@@ -20,4 +20,9 @@ def validate(graph: Graph) -> ValidationReport:
     return ValidationReport(issues=issues)
 
 
-__all__ = ["Severity", "ValidationIssue", "ValidationReport", "validate"]
+def validation_context(report: ValidationReport) -> dict[str, object]:
+    """Return validation issues in an exception-friendly format."""
+    return {"issues": [issue.model_dump() for issue in report.errors()]}
+
+
+__all__ = ["Severity", "ValidationIssue", "ValidationReport", "validate", "validation_context"]
