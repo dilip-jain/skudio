@@ -15,6 +15,7 @@ def check_graph_shape(graph: Graph) -> list[ValidationIssue]:
     issues.extend(_check_duplicate_edges(graph, path=""))
     issues.extend(_check_input_cardinality(graph, path=""))
     issues.extend(_check_connectivity(graph, path=""))
+    issues.extend(_check_reachability_and_terminals(graph, path=""))
     issues.extend(_check_acyclic(graph, path=""))
     for node in graph.nodes:
         if node.children is not None:
@@ -77,6 +78,70 @@ def _check_connectivity(graph: Graph, path: str) -> list[ValidationIssue]:
         for index, node in enumerate(graph.nodes)
         if node.id not in connected
     ]
+
+
+def _check_reachability_and_terminals(graph: Graph, path: str) -> list[ValidationIssue]:
+    """Require edge-driven execution to start at data and end at a valid node."""
+    if not graph.edges:
+        return []
+
+    nodes_by_id = {node.id: node for node in graph.nodes}
+    successors: dict[str, set[str]] = {node.id: set() for node in graph.nodes}
+    incoming: dict[str, int] = dict.fromkeys(nodes_by_id, 0)
+    for edge in graph.edges:
+        if edge.src.node_id not in nodes_by_id or edge.dst.node_id not in nodes_by_id:
+            continue
+        successors[edge.src.node_id].add(edge.dst.node_id)
+        incoming[edge.dst.node_id] += 1
+
+    dataset_ids = {node.id for node in graph.nodes if node.kind == "dataset"}
+    issues: list[ValidationIssue] = []
+    if not dataset_ids:
+        issues.append(ValidationIssue(
+            severity="error",
+            code="graph.no_dataset_source",
+            path=f"{path}nodes",
+            message="edge-driven graph must contain a dataset source",
+        ))
+        return issues
+
+    reachable: set[str] = set(dataset_ids)
+    pending = list(dataset_ids)
+    while pending:
+        node_id = pending.pop()
+        for successor in successors[node_id]:
+            if successor not in reachable:
+                reachable.add(successor)
+                pending.append(successor)
+
+    issues.extend(
+        ValidationIssue(
+            severity="error",
+            code="graph.unreachable_node",
+            path=f"{path}nodes[{index}].id",
+            message=f"node {node.id!r} is not reachable from a dataset source",
+        )
+        for index, node in enumerate(graph.nodes)
+        if node.id not in reachable
+    )
+
+    terminal_kinds = {
+        "transformer", "estimator", "column_transformer", "feature_union", "pipeline", "search"
+    }
+    terminals = [
+        node for node in graph.nodes
+        if node.id in reachable and not successors[node.id]
+    ]
+    for node in terminals:
+        if node.kind not in terminal_kinds:
+            issues.append(ValidationIssue(
+                severity="error",
+                code="graph.invalid_terminal",
+                path=f"{path}nodes[{node.id}].kind",
+                message=f"node kind {node.kind!r} cannot be the terminal node",
+            ))
+
+    return issues
 
 
 def _check_unique_ids(graph: Graph, path: str) -> list[ValidationIssue]:
@@ -150,5 +215,3 @@ def _check_acyclic(graph: Graph, path: str) -> list[ValidationIssue]:
             break
 
     return issues
-
-
