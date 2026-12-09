@@ -1,6 +1,7 @@
 """Test: Validator."""
 
 from skudio.core.ir import (
+    ChoiceSpace,
     ComponentRef,
     Edge,
     Graph,
@@ -10,9 +11,7 @@ from skudio.core.ir import (
     PortSpec,
     Reference,
     SearchSpace,
-    ChoiceSpace,
 )
-
 from skudio.core.validator import validate
 
 
@@ -156,3 +155,64 @@ def test_disconnected_node_flagged_when_edges_exist() -> None:
     report = validate(graph)
 
     assert any(i.code == "graph.disconnected_node" for i in report.issues)
+
+
+def test_unreachable_node_flagged() -> None:
+    """Test: An executable node must be reachable from a dataset."""
+    graph = _linear(["data", "model"])
+    orphan = Node(
+        id="orphan",
+        kind="estimator",
+        component=ComponentRef(provider="sklearn", qualname="sklearn.dummy.Dummy"),
+        inputs=[PortSpec(name="in", type="dataframe")],
+    )
+
+    graph.nodes.append(orphan)
+    graph.edges.append(Edge(
+        src=NodeRef(node_id="orphan", port="in"),
+        dst=NodeRef(node_id="model", port="in"),
+    ))
+
+    report = validate(graph)
+    assert any(i.code == "graph.unreachable_node" for i in report.issues)
+
+
+def test_missing_dataset_source_flagged() -> None:
+    """Test: Edge-driven graphs require a dataset source."""
+    node = Node(
+        id="model",
+        kind="estimator",
+        component=ComponentRef(provider="sklearn", qualname="sklearn.dummy.Dummy"),
+        inputs=[PortSpec(name="in", type="dataframe")],
+    )
+    graph = Graph(
+        id="g",
+        name="no-data",
+        nodes=[node, Node(id="other", kind="transformer")],
+        edges=[Edge(
+            src=NodeRef(node_id="model", port="in"),
+            dst=NodeRef(node_id="other", port="in"),
+        )],
+    )
+
+    report = validate(graph)
+    assert any(i.code == "graph.no_dataset_source" for i in report.issues)
+
+
+def test_dataset_cannot_be_terminal() -> None:
+    """Test: A dataset cannot be the terminal node of an edge-driven graph."""
+    graph = Graph(
+        id="g",
+        name="bad-terminal",
+        nodes=[
+            Node(id="data", kind="dataset", outputs=[PortSpec(name="out", type="dataframe")]),
+            Node(id="other", kind="split", inputs=[PortSpec(name="in", type="dataframe")]),
+        ],
+        edges=[Edge(
+            src=NodeRef(node_id="data", port="out"),
+            dst=NodeRef(node_id="other", port="in"),
+        )],
+    )
+
+    report = validate(graph)
+    assert any(i.code == "graph.invalid_terminal" for i in report.issues)
