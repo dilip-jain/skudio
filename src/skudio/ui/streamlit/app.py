@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -17,32 +16,32 @@ import streamlit as st
 import skudio
 from skudio.components.metadata import ComponentMetadata, ParamDescriptor
 from skudio.components.registry import default_registry
+from skudio.core.codegen import emit_module
 from skudio.core.hashing import ir_hash
 from skudio.core.ir.graph import Graph
-from skudio.core.codegen import emit_module
 from skudio.core.validator import validate
-from skudio.data.reader import load_csv
 from skudio.data.inspect import inspect_dataframe
+from skudio.data.reader import load_csv
 from skudio.execution.predict import PredictionError, batch_predict
-from skudio.execution.runner import run_training
 from skudio.execution.result import TrainingResult
-from skudio.experiments.project import Project
+from skudio.execution.runner import run_training
 from skudio.experiments.persist import list_runs, load_run
+from skudio.experiments.project import Project
 from skudio.server.token import verify_token
 from skudio.ui.streamlit.graph_builder import build_graph
 from skudio.visualization import (
     class_balance,
+    confusion_matrix_figure,
     correlation_heatmap,
     high_correlation_pairs,
     histogram,
     missing_bar,
-    target_vs_feature,
     permutation_importance_figure,
-    confusion_matrix_figure,
     pr_curves_figure,
     prediction_vs_actual_figure,
     residuals_figure,
     roc_curves_figure,
+    target_vs_feature,
 )
 
 _TOKEN_ENV = "SKUDIO_TOKEN"
@@ -140,7 +139,7 @@ def _dataset_section() -> Any:
     df = _load_uploaded(upload)
     with st.expander("Inspect", expanded=False):
         info = inspect_dataframe(df)
-        st.write(f"**{info.n_rows}** rows ✖ **{info.n_cols}** columns") # noqa: RUF001
+        st.write(f"**{info.n_rows}** rows ✖ **{info.n_cols}** columns")
         st.dataframe(_inspection_rows(info), width="stretch")
         st.dataframe(df.head(10), width="stretch")
     return df
@@ -598,7 +597,15 @@ def _get_or_train(
     if not st.button("Train", type="primary"):
         return None
 
-    csv_path = _spill_to_temp(df)
+    if (project_dir / "project.json").exists():
+        project = Project.open(project_dir)
+    else:
+        project = Project.create(project_dir, name=project_dir.name or "default")
+
+    csv_bytes = df.to_csv(index=False).encode("utf-8")
+    dataset_ref = project.import_dataset(csv_bytes, filename="uploaded.csv")
+    graph.dataset_ref = dataset_ref
+    csv_path = project.resolve_dataset(dataset_ref)
     with st.status("Training...", expanded=False) as status:
         result = run_training(
             graph,
@@ -974,12 +981,6 @@ def _show_single_row_probas(predictions: Any) -> None:
     }).sort_values("probability", ascending=False)
 
     st.dataframe(proba, hide_index=True, width="stretch")
-
-
-def _spill_to_temp(df: Any) -> Path:
-    tmp = Path(tempfile.gettempdir()) / "skudio_dataset.csv"
-    df.to_csv(tmp, index=False)
-    return tmp
 
 
 # streamlit run app.py
