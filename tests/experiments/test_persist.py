@@ -6,15 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from skudio.core.ir import (
-    ComponentRef,
-    Edge,
-    Node,
-    Graph,
-    LiteralValue,
-    NodeRef,
-    PortSpec
-)
+from skudio.core.ir import ComponentRef, Edge, Graph, LiteralValue, Node, NodeRef, PortSpec
 from skudio.execution.result import Metrics, TrainingResult
 from skudio.experiments.persist import list_runs, load_run, save_run
 from skudio.experiments.project import Project
@@ -53,6 +45,29 @@ def test_project_rejects_paths_outside_root(tmp_path: Path) -> None:
     # '..' twice: from proj/experiments/, that lands outside proj/.
     with pytest.raises(ValueError):
         p.run_dir("../../escape")
+
+
+def test_import_dataset_is_content_addressed_and_idempotent(tmp_path: Path) -> None:
+    """Test: dataset imports deduplicate by content."""
+    p = Project.create(tmp_path / "proj", name="demo")
+    content = b"age,label\n20,yes\n30,no\n"
+
+    first = p.import_dataset(content, filename="uploaded.csv")
+    second = p.import_dataset(content, filename="renamed.csv")
+
+    assert first == second
+    assert p.resolve_dataset(first).read_bytes() == content
+    assert (p.dataset_dir(first.id) / "dataset.json").exists()
+
+
+def test_resolve_dataset_rejects_path_mismatch(tmp_path: Path) -> None:
+    """Test: dataset references cannot escape their content-addressed asset."""
+    p = Project.create(tmp_path / "proj", name="demo")
+    ref = p.import_dataset(b"x\n1\n")
+    tampered = ref.model_copy(update={"path": "../outside.csv"})
+
+    with pytest.raises(ValueError):
+        p.resolve_dataset(tampered)
 
 
 def test_save_run_writes_expected_files(tmp_path: Path) -> None:
