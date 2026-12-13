@@ -8,7 +8,7 @@ import pytest
 
 from skudio.core.ir import ComponentRef, Edge, Graph, LiteralValue, Node, NodeRef, PortSpec
 from skudio.execution.result import Metrics, TrainingResult
-from skudio.experiments.persist import list_runs, load_run, save_run
+from skudio.experiments.persist import list_runs, load_manifest, load_run, save_run
 from skudio.experiments.project import Project
 
 
@@ -81,6 +81,25 @@ def test_save_run_writes_expected_files(tmp_path: Path) -> None:
     assert (d / "result.json").exists()
     # Codegen may fail without sklearn; either way, one of these paths exists.
     assert (d / "generated.py").exists() or (d / "generated.py.error").exists()
+    assert (d / "manifest.json").exists()
+
+
+def test_run_manifest_records_dataset_identity(tmp_path: Path) -> None:
+    """Test: run manifest identifies the dataset without loading the model."""
+    p = Project.create(tmp_path / "proj", name="demo")
+    dataset = p.import_dataset(b"x,y\n1,yes\n2,no\n")
+    graph = _tiny_graph().model_copy(update={"dataset_ref": dataset})
+    result = TrainingResult(
+        status="success", metrics=Metrics(accuracy=0.99), dataset_hash=dataset.id
+    )
+
+    rid = save_run(p, graph=graph, result=result)
+    manifest = load_manifest(p, rid)
+
+    assert manifest.dataset_id == dataset.id
+    assert manifest.dataset_hash == dataset.id
+    assert manifest.dataset_path == dataset.path
+    assert manifest.status == "success"
 
 
 def test_load_run_returns_saved_pair(tmp_path: Path) -> None:

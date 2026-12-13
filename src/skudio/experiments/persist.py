@@ -6,11 +6,27 @@ import secrets
 from datetime import datetime, timezone
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict
+
 from skudio.core.codegen import emit_module
 from skudio.core.ir.canonical import canonical_json
 from skudio.core.ir.graph import Graph
 from skudio.execution.result import TrainingResult
 from skudio.experiments.project import Project
+
+
+class RunManifest(BaseModel):
+    """Small inspectable manifest describing the inputs and outcome of a run."""
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    graph_id: str
+    ir_hash: str
+    dataset_id: str | None = None
+    dataset_hash: str = ""
+    dataset_path: str | None = None
+    status: str
+    created_at: str
 
 
 def new_run_id() -> str:
@@ -27,13 +43,26 @@ def save_run(
     fitted_model: Any | None = None,
     run_id: str | None = None,
 ) -> str:
-    """Write ir.json, result.json, generated.py (and pipeline.joblib if given)."""
+    """Write run artifacts and an inspectable manifest."""
     rid = run_id or new_run_id()
 
     d = project.run_dir(rid)
     d.mkdir(parents=True, exist_ok=True)
     (d / "ir.json").write_text(canonical_json(graph), encoding="utf-8")
     (d / "result.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+
+    dataset_ref = graph.dataset_ref
+    manifest = RunManifest(
+        run_id=rid,
+        graph_id=graph.id,
+        ir_hash=result.ir_hash,
+        dataset_id=dataset_ref.id if dataset_ref else None,
+        dataset_hash=result.dataset_hash,
+        dataset_path=dataset_ref.path if dataset_ref else None,
+        status=result.status,
+        created_at=datetime.now(timezone.utc).isoformat(),
+    )
+    (d / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
 
     try:
         (d / "generated.py").write_text(emit_module(graph), encoding="utf-8")
@@ -52,6 +81,12 @@ def load_run(project: Project, run_id: str) -> tuple[Graph, TrainingResult]:
     graph = Graph.model_validate_json((d / "ir.json").read_text(encoding="utf-8"))
     result = TrainingResult.model_validate_json((d / "result.json").read_text(encoding="utf-8"))
     return graph, result
+
+
+def load_manifest(project: Project, run_id: str) -> RunManifest:
+    """Load the small run manifest loading the graph or model."""
+    d = project.run_dir(run_id)
+    return RunManifest.model_validate_json((d / "manifest.json").read_text(encoding="utf-8"))
 
 
 def list_runs(project: Project) -> list[str]:
