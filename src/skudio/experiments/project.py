@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Literal
 
@@ -35,7 +37,7 @@ class Project:
         p.root.mkdir(parents=True, exist_ok=True)
         p.datasets_dir.mkdir(exist_ok=True)
         p.experiments_dir.mkdir(exist_ok=True)
-        p._meta_path.write_text(ProjectMeta(name=name).model_dump_json(indent=2), encoding="utf-8")
+        write_text_atomic(p._meta_path, ProjectMeta(name=name).model_dump_json(indent=2))
         return p
 
     @classmethod
@@ -133,5 +135,19 @@ def load_json(path: Path) -> object:
 
 def write_json(path: Path, obj: object) -> None:
     """Serialise `obj` to JSON at `path`, creating parent dirs as needed."""
+    write_text_atomic(path, json.dumps(obj, indent=2, ensure_ascii=False))
+
+
+def write_text_atomic(path: Path, content: str) -> None:
+    """Replace a text file atomically after writing it beside the destination."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
+    fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
