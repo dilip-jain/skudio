@@ -9,7 +9,7 @@ import pytest
 from skudio.core.ir import ComponentRef, Edge, Graph, LiteralValue, Node, NodeRef, PortSpec
 from skudio.execution.result import Metrics, TrainingResult
 from skudio.experiments.persist import list_runs, load_manifest, load_run, save_run
-from skudio.experiments.project import Project
+from skudio.experiments.project import Project, write_text_atomic
 
 
 def _tiny_graph() -> Graph:
@@ -37,6 +37,16 @@ def test_project_create_open_roundtrip(tmp_path: Path) -> None:
     assert p.meta().name == "demo"
     reopened = Project.open(tmp_path / "proj")
     assert reopened.meta().name == "demo"
+
+
+def test_write_text_atomic_replaces_existing_file(tmp_path: Path) -> None:
+    """Test: atomic text writes preserve complete file contents."""
+    path = tmp_path / "nested" / "state.json"
+    write_text_atomic(path, "old")
+    write_text_atomic(path, "new")
+
+    assert path.read_text(encoding="utf-8") == "new"
+    assert not list(path.parent.glob(".*state.json.*"))
 
 
 def test_project_rejects_paths_outside_root(tmp_path: Path) -> None:

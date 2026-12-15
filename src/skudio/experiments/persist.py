@@ -12,7 +12,7 @@ from skudio.core.codegen import emit_module
 from skudio.core.ir.canonical import canonical_json
 from skudio.core.ir.graph import Graph
 from skudio.execution.result import TrainingResult
-from skudio.experiments.project import Project
+from skudio.experiments.project import Project, write_text_atomic
 
 
 class RunManifest(BaseModel):
@@ -48,8 +48,8 @@ def save_run(
 
     d = project.run_dir(rid)
     d.mkdir(parents=True, exist_ok=True)
-    (d / "ir.json").write_text(canonical_json(graph), encoding="utf-8")
-    (d / "result.json").write_text(result.model_dump_json(indent=2), encoding="utf-8")
+    write_text_atomic(d / "ir.json", canonical_json(graph))
+    write_text_atomic(d / "result.json", result.model_dump_json(indent=2))
 
     dataset_ref = graph.dataset_ref
     manifest = RunManifest(
@@ -62,12 +62,12 @@ def save_run(
         status=result.status,
         created_at=datetime.now(timezone.utc).isoformat(),
     )
-    (d / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+    write_text_atomic(d / "manifest.json", manifest.model_dump_json(indent=2))
 
     try:
-        (d / "generated.py").write_text(emit_module(graph), encoding="utf-8")
+        write_text_atomic(d / "generated.py", emit_module(graph))
     except Exception as exc:  # pylint: disable=broad-except  # codegen error must never block persistence
-        (d / "generated.py.error").write_text(f"{type(exc).__name__}: {exc}", encoding="utf-8")
+        write_text_atomic(d / "generated.py.error", f"{type(exc).__name__}: {exc}")
 
     if fitted_model is not None:
         import joblib  # pylint: disable=import-outside-toplevel
