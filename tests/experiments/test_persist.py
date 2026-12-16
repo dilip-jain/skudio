@@ -80,6 +80,17 @@ def test_resolve_dataset_rejects_path_mismatch(tmp_path: Path) -> None:
         p.resolve_dataset(tampered)
 
 
+def test_list_datasets_returns_sorted_references(tmp_path: Path) -> None:
+    """Test: dataset catalog lists persisted assets deterministically."""
+    p = Project.create(tmp_path / "proj", name="demo")
+    first = p.import_dataset(b"first\n1\n")
+    second = p.import_dataset(b"second\n2\n")
+
+    listed = p.list_daatsets()
+
+    assert [ref.id for ref in listed] == sorted((first.id, second.id))
+
+
 def test_save_run_writes_expected_files(tmp_path: Path) -> None:
     """Test: Save run."""
     p = Project.create(tmp_path / "proj", name="demo")

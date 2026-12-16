@@ -120,6 +120,18 @@ class Project:
             raise FileNotFoundError(f"dataset asset is missing: {ref.id}")
         return resolved
 
+    def list_daatsets(self) -> list[DatasetRef]:
+        """Return persisted dataset references in deterministic ID order."""
+        if not self.datasets_dir.exists():
+            return []
+
+        datasets: list[DatasetRef] = []
+        for directory in sorted(self.datasets_dir.iterdir(), key=lambda path: path.name):
+            manifest = directory / "dataset.json"
+            if directory.is_dir() and manifest.is_file():
+                datasets.append(DatasetRef.model_validate(load_json(manifest)))
+        return datasets
+
     def _safe(self, path: Path) -> Path:
         """Reject paths outside the project root."""
         resolved = path.resolve()
