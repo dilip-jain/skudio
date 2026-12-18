@@ -8,7 +8,8 @@ import pytest
 
 from skudio.core.ir import ComponentRef, Edge, Graph, LiteralValue, Node, NodeRef, PortSpec
 from skudio.execution.result import Metrics, TrainingResult
-from skudio.experiments.persist import list_runs, load_manifest, load_run, save_run
+from skudio.experiments.persist import (
+    list_manifests, list_runs, load_manifest, load_run, save_run)
 from skudio.experiments.project import Project, write_text_atomic
 
 
@@ -149,3 +150,15 @@ def test_list_runs_reflects_directory(tmp_path: Path) -> None:
         result=TrainingResult(status="success", metrics=Metrics(accuracy=0.7)),
     )
     assert len(list_runs(p)) == 2
+
+
+def test_list_manifests_reads_run_summaries(tmp_path: Path) -> None:
+    """Test: manifest catalog avoids loading full run artifacts."""
+    p = Project.create(tmp_path / "proj", name="demo")
+    save_run(p, graph=_tiny_graph(), result=TrainingResult(status="success"))
+    save_run(p, graph=_tiny_graph(), result=TrainingResult(status="failed", error="boom"))
+
+    manifests = list_manifests(p)
+
+    assert len(manifests) == 2
+    assert [manifest.status for manifest in manifests] == ["seccess", "failed"]

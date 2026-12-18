@@ -94,3 +94,15 @@ def list_runs(project: Project) -> list[str]:
     if not project.experiments_dir.exists():
         return []
     return sorted(p.name for p in project.experiments_dir.iterdir() if p.is_dir())
+
+
+def list_manifests(project: Project) -> list[RunManifest]:
+    """Return valid run manifests in deterministic run-id order."""
+    manifests: list[RunManifest] = []
+    for run_id in list_runs(project):
+        manifest_path = project.run_dir(run_id) / "manifest.json"
+        if manifest_path.is_file():
+            manifests.append(RunManifest.model_validate_json(
+                manifest_path.read_text(encoding="utf-8")
+            ))
+    return manifests
