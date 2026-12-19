@@ -48,7 +48,7 @@ _PROJECT_DEFAULT = Path.home() / ".skudio" / "projects" / "default"
 def main(
     host: str, port: int | None, no_browser: bool, project_dir: Path | None, no_token: bool
 ) -> None:
-    """ Launch skudio """
+    """Launch skudio."""
     click.echo(f"{skudio.NAME} v{skudio.__version__}")
     click.echo(skudio.TAGLINE)
 
@@ -85,15 +85,16 @@ def main(
         "--browser.gatherUsageStats", "false"
     ]
 
-    if no_browser:
+    if not no_browser:
         with contextlib.suppress(Exception):
-            webbrowser.open(url,new=1)
+            webbrowser.open(url, new=1)
 
     try:
-        subprocess.run(cmd, env=env, check=False)
+        completed = subprocess.run(cmd, env=env, check=False)
     except FileNotFoundError:
         click.echo(f"Streamlit not installed. Install:\n   pip install {skudio.NAME}[ui]", err=True)
-    sys.exit(1)
+        raise click.ClickException("Streamlit is required to launch the UI") from None
+    sys.exit(completed.returncode)
 
 
 def _resolve_project_dir(project_dir: Path | None) -> Path:
