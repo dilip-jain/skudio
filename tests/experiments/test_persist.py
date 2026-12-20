@@ -9,7 +9,12 @@ import pytest
 from skudio.core.ir import ComponentRef, Edge, Graph, LiteralValue, Node, NodeRef, PortSpec
 from skudio.execution.result import Metrics, TrainingResult
 from skudio.experiments.persist import (
-    list_manifests, list_runs, load_manifest, load_run, save_run)
+    list_manifests,
+    list_runs,
+    load_manifest,
+    load_run,
+    save_run
+)
 from skudio.experiments.project import Project, write_text_atomic
 
 
@@ -161,4 +166,4 @@ def test_list_manifests_reads_run_summaries(tmp_path: Path) -> None:
     manifests = list_manifests(p)
 
     assert len(manifests) == 2
-    assert [manifest.status for manifest in manifests] == ["seccess", "failed"]
+    assert [manifest.status for manifest in manifests] == ["success", "failed"]

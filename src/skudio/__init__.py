@@ -13,7 +13,7 @@ from skudio.core.ir import (
     LiteralValue,
     Node,
     NodeRef,
-    PortSpec
+    PortSpec,
 )
 from skudio.core.validator import ValidationReport, validate
 from skudio.experiments.persist import RunManifest, list_manifests, load_manifest
@@ -25,19 +25,19 @@ NAME = "skudio"
 TAGLINE = "A visual development environment for scikit-learn"
 
 __all__ = [
+    "NAME",
+    "TAGLINE",
     "ComponentRef",
     "DatasetRef",
     "Edge",
     "Graph",
     "LiteralValue",
-    "NAME",
     "Node",
     "NodeRef",
     "PortSpec",
     "Project",
     "Registry",
     "RunManifest",
-    "TAGLINE",
     "ValidationReport",
     "__version__",
     "compile_graph",

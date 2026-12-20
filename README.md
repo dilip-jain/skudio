@@ -6,7 +6,22 @@ Not AutoML. Not a proprietary low-code abstraction. The generated code is idioma
 
 ## Status
 
-Pre-alpha. Version `0.2.0`.
+Alpha release. Version `0.3.0`.
+
+## Install
+
+```bash
+pip install skudio
+```
+
+To launch the optional browser UI
+
+```bash
+pip install "skudio[ui]"
+skudio
+```
+
+The core library supports graph contruction, validation, compilation, training, persistence, and scikit-learn code export without the UI extra.
 
 ## Project plan
 
