@@ -77,3 +77,22 @@ def test_expanded_transformer_manifest_includes_new_entries() -> None:
     ]:
         assert expected in qualnames, f"missing manifest entry: {expected}"
         assert reg.resolve_class(expected).__name__ == expected.rsplit(".", 1)[-1]
+
+
+def test_discover_metadata_refreshes_defaults_for_registered_component() -> None:
+    """Test: discovery uses the installed estimator defaults."""
+    reg = default_registry()
+
+    metadata = reg.discover_metadata("sklearn.ensemble.RandomForestClassifier")
+
+    params = {param.name: param for param in metadata.params}
+    assert params["n_estimators"].default == 100
+    assert params["n_estimators"].widget == "int"
+
+
+def test_discover_metadata_rejects_unregistered_component() -> None:
+    """Test: discovery cannot import arbitrary classes."""
+    reg = Registry()
+
+    with pytest.raises(RegistryError):
+        reg.discover_metadata("os.system")

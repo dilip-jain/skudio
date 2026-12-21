@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import importlib
+import inspect
+from typing import Any
 
-from skudio.components.metadata import ComponentMetadata
+from skudio.components.metadata import ComponentMetadata, ParamDescriptor
 from skudio.core.errors import RegistryError
 
 
@@ -39,6 +41,34 @@ class Registry:
     def list(self) -> list[ComponentMetadata]:
         """Return every registered component's metadata."""
         return list(self._entries.values())
+
+    def discover_metadata(self, qualname: str) -> ComponentMetadata:
+        """Enrich registered metadata with safe constructor parameter discovery.
+
+        Only allowlisted components are resolved. Curated descriptors retain
+        their widget hints and choices; their defaults are refreshed from the
+        installed component when available. Undocumented parameters are added
+        as advanced text controls rather than guessed aggressively.
+        """
+        metadata = self.get(qualname)
+        cls = self.resolve_class(qualname)
+        discovered = _discover_defaults(cls)
+        known = {param.name: param for param in metadata.params}
+
+        params: list[ParamDescriptor] = []
+        for descriptor in metadata.params:
+            if descriptor.name in discovered:
+                params.append(
+                    descriptor.model_copy(update={"default": discovered[descriptor.name]})
+                )
+            else:
+                params.append(descriptor)
+
+        for name, default in discovered.items():
+            if name not in known:
+                params.append(_descriptor_from_default(name, default))
+
+        return metadata.model_copy(update={"params": params})
 
     def resolve_class(self, qualname: str) -> type:
         """Import and return the Python class for the given qualname.
@@ -104,3 +134,40 @@ def reset_default_registry() -> None:
 
 
 __all__: list[str] = ["Registry", "default_registry", "reset_default_registry"]
+
+
+def _discover_defaults(cls: type) -> dict[str, Any]:
+    """Get shallow estimator defaults without traversing nested parameters."""
+    try:
+        instance = cls()
+        getter = getattr(instance, "get_params", None)
+        if getter is not None:
+            return dict(getter(deep=False))
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        signature = inspect.signature(cls)
+    except (TypeError, ValueError):
+        return {}
+
+    return {
+        parameter.name: parameter.default
+        for parameter in signature.parameters.values()
+        if parameter.name != "self"
+        and parameter.kind not in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD)
+        and parameter.default is not inspect.Parameter.empty
+    }
+
+
+def _descriptor_from_default(name: str, default: Any) -> ParamDescriptor:
+    """Build a conservative advanced descriptor for an undiscovered parameter."""
+    if isinstance(default, bool):
+        widget = "toggle"
+    elif isinstance(default, int) and not isinstance(default, bool):
+        widget = "int"
+    elif isinstance(default, float):
+        widget = "number"
+    else:
+        widget = "text"
+    return ParamDescriptor(name=name, default=default, widget=widget, tier="advanced")
