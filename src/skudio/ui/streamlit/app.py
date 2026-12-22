@@ -382,7 +382,7 @@ def _estimator_section(task: str) -> tuple[ComponentMetadata | None, dict[str, A
         index=next((i for i, m in enumerate(ests) if m.qualname == preferred), 0),
     )
 
-    meta = ests[idx]
+    meta = reg.discover_metadata(ests[idx].qualname)
     if meta.description:
         st.caption(meta.description)
     if meta.doc_url:
