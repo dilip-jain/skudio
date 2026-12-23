@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import time
-from typing import Any
-from queue import Empty
 import multiprocessing as mp
+import time
 from multiprocessing.process import BaseProcess
+from queue import Empty
+from typing import Any
 
 from skudio.components import Task
 from skudio.core.ir.canonical import canonical_json
 from skudio.core.ir.graph import Graph
+from skudio.execution.config import EvaluationConfig
 from skudio.execution.result import TrainingResult
 
 _POLL_SECONDS = 0.1
@@ -27,6 +28,7 @@ def run_training(
     random_state: int = 0,
     timeout_seconds: float | None = None,
     save_to_project_dir: str | None = None,
+    evaluation: EvaluationConfig | None = None,
 ) -> TrainingResult:
     """Run training in a spawned child process; return its TrainingResult."""
     ctx = mp.get_context("spawn")
@@ -38,7 +40,17 @@ def run_training(
     payload = canonical_json(graph)
     child = ctx.Process(
         target=_child_main,
-        args=(queue, payload, dataset_path, target, task, cv, random_state, save_to_project_dir),
+        args=(
+            queue,
+            payload,
+            dataset_path,
+            target,
+            task,
+            cv,
+            random_state,
+            save_to_project_dir,
+            evaluation,
+        ),
         daemon=False,
     )
 
@@ -95,6 +107,7 @@ def _child_main(
     cv: int | None,
     random_state: int,
     save_to_project_dir: str | None,
+    evaluation: EvaluationConfig | None,
 ) -> None:
     # Deferred: train pulls in sklearn; keep it out of the parent process import path.
     # pylint: disable=import-outside-toplevel
@@ -110,6 +123,7 @@ def _child_main(
             cv=cv,
             random_state=random_state,
             save_to_project_dir=save_to_project_dir,
+            evaluation=evaluation,
         )
 
     except Exception as exc:  # pylint: disable=broad-except

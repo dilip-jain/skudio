@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from skudio.execution.config import EvaluationConfig
+
 Status = Literal["success", "failed"]
 
 
@@ -44,3 +46,4 @@ class TrainingResult(BaseModel):
     probabilities_path: str | None = None
     run_id: str | None = None
     extras: dict[str, Any] = {}
+    evaluation: EvaluationConfig | None = None

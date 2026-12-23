@@ -3,27 +3,28 @@
 from __future__ import annotations
 
 import time
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 import numpy as np
-from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
     f1_score,
-    precision_score,
-    recall_score,
     mean_absolute_error,
     mean_squared_error,
+    precision_score,
     r2_score,
+    recall_score,
 )
+from sklearn.model_selection import cross_val_score, train_test_split
 
 from skudio.components import Task
 from skudio.core.compiler import compile_graph
 from skudio.core.hashing import ir_hash
 from skudio.core.ir.graph import Graph
 from skudio.data.reader import dataset_hash, load_csv
+from skudio.execution.config import EvaluationConfig
 from skudio.execution.result import Metrics, TrainingResult
 from skudio.experiments.persist import new_run_id, save_run
 from skudio.experiments.project import Project
@@ -37,6 +38,7 @@ def train_supervised(
     cv: int | None = None,
     random_state: int = 0,
     save_to_project_dir: str | None = None,
+    evaluation: EvaluationConfig | None = None,
 ) -> TrainingResult:
     """Load a CSV, fit a compiled pipeline, return metrics for the given task.
 
@@ -44,8 +46,12 @@ def train_supervised(
     generated code, fitted pipeline) into that project directory and
     stamp the run id onto the returned result.
     """
-    # graph.random_state (IR-level) > caller's default.
-    effective_rs = graph.random_state if graph.random_state is not None else random_state
+    config = evaluation or EvaluationConfig(
+        task=task,
+        cv=cv,
+        random_state=graph.random_state if graph.random_state is not None else random_state
+    )
+    effective_rs = graph.random_state if graph.random_state is not None else config.random_state
 
     started = time.perf_counter()
     fitted_model: Any | None = None
@@ -60,20 +66,22 @@ def train_supervised(
         model = compile_graph(graph)
 
         cv_scores: list[float] | None = None
-        if cv and cv > 1:
-            scoring = None if task == "classification" else "r2"
-            scores = cross_val_score(model, X, y, cv=cv, scoring=scoring)
+        if config.cv is not None:
+            scores = cross_val_score(model, X, y, cv=config.cv, scoring=config.scoring)
             cv_scores = [float(s) for s in scores]
 
-        stratify = y if task == "classification" and _is_stratifiable(y) else None
+        stratify = None
+        if config.stratify and config.task == "classification" and _is_stratifiable(y):
+            stratify = y
+
         X_train, X_test, y_train, y_test = train_test_split(  # noqa: N806  # pylint: disable=invalid-name
-            X, y, random_state=effective_rs, stratify=stratify,)
+            X, y, test_size=config.test_size, random_state=effective_rs, stratify=stratify,)
 
         model.fit(X_train, y_train)
         fitted_model = model
         y_pred = model.predict(X_test)
 
-        if task == "classification":
+        if config.task == "classification":
             metrics, cm = _classification_metrics(y_test, y_pred)
         else:
             metrics, cm = _regression_metrics(y_test, y_pred), None
@@ -89,6 +97,7 @@ def train_supervised(
             dataset_hash=dataset_hash(dataset_path),
             duration_seconds=time.perf_counter() - started,
             extras=extras,
+            evaluation=config,
         )
 
     except Exception as exc:  # pylint: disable=broad-except
@@ -97,6 +106,7 @@ def train_supervised(
             error=f"{type(exc).__name__}: {exc}",
             ir_hash=ir_hash(graph),
             duration_seconds=time.perf_counter() - started,
+            evaluation=config,
         )
 
     if save_to_project_dir:
