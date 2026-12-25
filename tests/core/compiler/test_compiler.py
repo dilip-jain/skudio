@@ -7,6 +7,7 @@ import pytest
 from skudio.core.compiler import compile_graph
 from skudio.core.errors import CompilerError
 from skudio.core.ir import (
+    ChoiceSpace,
     ComponentRef,
     Edge,
     Graph,
@@ -14,6 +15,7 @@ from skudio.core.ir import (
     Node,
     NodeRef,
     PortSpec,
+    SearchSpace,
 )
 
 pytest.importorskip("sklearn")
@@ -27,7 +29,10 @@ def _lr_node(node_id: str = "lr", *, params: dict[str, object] | None = None) ->
             provider="sklearn",
             qualname="sklearn.linear_model.LogisticRegression",
         ),
-        params={k: LiteralValue(value=v) for k, v in (params or {}).items()},
+        params={
+            k: v if isinstance(v, SearchSpace) else LiteralValue(value=v)
+            for k, v in (params or {}).items()
+        },
         inputs=[PortSpec(name="in", type="dataframe")],
     )
 
@@ -200,3 +205,28 @@ def test_column_transformer_preserves_column_lists() -> None:
     cols_by_name = {name: cols for name, _, cols in getattr(ct_step, "transformers")}
     assert cols_by_name["num"] == ["a", "b"]
     assert cols_by_name["cat"] == ["x"]
+
+
+def test_grid_search_lowers_child_search_space() -> None:
+    """Test: SearchSpace lowers to a GridSearchCV parameter grid."""
+    # pylint: disable=import-outside-toplevel
+    from sklearn.model_selection import GridSearchCV
+
+    child = _lr_node(params={
+        "C": SearchSpace(space=ChoiceSpace(choices=[0.1, 1.0])),
+    })
+    search = Node(
+        id="search",
+        kind="search",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.model_selection.GridSearchCV"
+        ),
+        children=Graph(id="search_child", nodes=[child]),
+    )
+
+    graph = Graph(id="g", name="search", nodes=[search])
+    compiled = compile_graph(graph)
+
+    assert isinstance(compiled, GridSearchCV)
+    assert getattr(compiled, "param_grid") == {"C": [0.1, 1.0]}
+    assert getattr(compiled, "estimator").get_params()["C"] == 1.0

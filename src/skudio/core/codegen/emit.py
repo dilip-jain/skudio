@@ -19,6 +19,7 @@ from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue
+from skudio.core.search import SearchLoweringError, finite_search_grid, strip_search_spaces
 from skudio.core.validator import validate, validation_context
 
 
@@ -189,11 +190,19 @@ def _emit_search(node: Node, *, reg: Registry, root: Graph) -> ast.expr:
     if node.children is None:
         raise CodegenError(f"Search node {node.id} has no children.")
 
-    inner = _emit_graph(node.children, reg=reg, root=root)
+    inner = _emit_graph(strip_search_spaces(node.children), reg=reg, root=root)
     cls_name = node.component.qualname.rpartition(".")[2]
+
+    search_params = dict(node.params)
+    if "param_grid" not in search_params and "param_distributions" not in search_params:
+        try:
+            search_params["param_grid"] = LiteralValue(value=finite_search_grid(node.children))
+        except SearchLoweringError as exc:
+            raise CodegenError(str(exc), path=f"nodes[{node.id}].children") from exc
+
     kws: list[ast.keyword] = [
         ast.keyword(arg=k, value=_to_ast(_literal_or(v)))
-    for k, v in node.params.items()]
+    for k, v in search_params.items()]
 
     _inject_random_state(kws, node, reg=reg, root=root)
     return ast.Call(

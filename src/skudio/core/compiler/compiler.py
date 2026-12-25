@@ -21,6 +21,7 @@ from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue, Reference, SearchSpace
+from skudio.core.search import SearchLoweringError, finite_search_grid, strip_search_spaces
 from skudio.core.validator import validate, validation_context
 
 
@@ -128,6 +129,14 @@ def _wrap_search(node: Node, inner: Any, reg: Registry, root: Graph) -> Any:
     grid = _literal_scalar(node.params.get("param_grid"))
     dists = _literal_scalar(node.params.get("param_distributions"))
 
+    if grid is None and dists is None and node.children is not None:
+        try:
+            grid = finite_search_grid(node.children)
+        except SearchLoweringError as exc:
+            raise CompilerError(str(exc), path=f"nodes[{node.id}].children") from exc
+    if grid is None and dists is None:
+        raise CompilerError("Search node requires a parameter grid or distributions")
+
     key = "param_grid" if grid is not None else "param_distributions"
     return cls(inner, **{key: grid if grid is not None else dists}, **kwargs)
 
@@ -136,7 +145,7 @@ def _compile_search_child(node: Node, reg: Registry, root: Graph) -> Any:
     """Compile Search Child."""
     if node.children is None:
         raise CompilerError(f"Search node {node.id} has no children.")
-    return _compile_pipeline(node.children, reg, root)
+    return _compile_pipeline(strip_search_spaces(node.children), reg, root)
 
 
 def _inject_random_state(kwargs: dict[str, Any], node: Node, reg: Registry, root: Graph) -> None:

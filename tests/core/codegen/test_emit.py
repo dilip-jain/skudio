@@ -7,13 +7,15 @@ import ast
 from skudio.core.codegen import emit_module
 from skudio.core.codegen.emit import emit_script
 from skudio.core.ir import (
+    ChoiceSpace,
     ComponentRef,
     Edge,
-    Node,
     Graph,
     LiteralValue,
+    Node,
     NodeRef,
-    PortSpec
+    PortSpec,
+    SearchSpace,
 )
 
 
@@ -209,3 +211,28 @@ def test_script_switches_metric_for_regression_task() -> None:
     assert "accuracy_score" not in code
     # graph.random_state also propagates into the train_test_split call.
     assert "random_state=5" in code
+
+
+def test_grid_search_codegen_lowers_child_search_space() -> None:
+    """Test: Generated search code includes the lowered parameter grid."""
+    child = Node(
+        id="lr",
+        kind="estimator",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.linear_model.LogisticRegression"
+        ),
+        params={"C": SearchSpace(space=ChoiceSpace(choices=[0.1, 1.0]))},
+    )
+    search = Node(
+        id="search",
+        kind="search",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.model_selection.GridSearchCV"
+        ),
+        children=Graph(id="search_child", nodes=[child])
+    )
+
+    code = emit_module(Graph(id="g", name="search", nodes=[search]))
+
+    ast.parse(code)
+    assert "GridSearchCV(LogisticRegression(), param_grid={'C': [0.1, 1.0]})" in code
