@@ -19,7 +19,14 @@ from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue
-from skudio.core.search import SearchLoweringError, finite_search_grid, strip_search_spaces
+from skudio.core.search import (
+    DistributionSpec,
+    SearchLoweringError,
+    finite_search_grid,
+    is_randomized,
+    randomized_search_space,
+    strip_search_spaces,
+)
 from skudio.core.validator import validate, validation_context
 
 
@@ -66,6 +73,9 @@ def _collect_imports(graph: Graph) -> dict[str, set[str]]:
             modules.setdefault("sklearn.pipeline", set()).add("Pipeline")
         if node.kind == "feature_union":
             modules.setdefault("sklearn.pipeline", set()).add("FeatureUnion")
+        if node.kind == "search":
+            for name in _distribution_names(node):
+                modules.setdefault("scipy.stats", set()).add(name)
 
     # If the top graph itself becomes a Pipeline of steps, add it
     if _needs_pipeline_wrapper(graph):
@@ -194,15 +204,12 @@ def _emit_search(node: Node, *, reg: Registry, root: Graph) -> ast.expr:
     cls_name = node.component.qualname.rpartition(".")[2]
 
     search_params = dict(node.params)
-    if "param_grid" not in search_params and "param_distributions" not in search_params:
-        try:
-            search_params["param_grid"] = LiteralValue(value=finite_search_grid(node.children))
-        except SearchLoweringError as exc:
-            raise CodegenError(str(exc), path=f"nodes[{node.id}].children") from exc
-
     kws: list[ast.keyword] = [
         ast.keyword(arg=k, value=_to_ast(_literal_or(v)))
     for k, v in search_params.items()]
+
+    if "param_grid" not in search_params and "param_distributions" not in search_params:
+        kws.append(_lowered_search_keyword(node))
 
     _inject_random_state(kws, node, reg=reg, root=root)
     return ast.Call(
@@ -210,6 +217,45 @@ def _emit_search(node: Node, *, reg: Registry, root: Graph) -> ast.expr:
         args=[inner],
         keywords=kws,
     )
+
+def _lowered_search_keyword(node: Node) -> ast.keyword:
+    """Build `param_grid` or `param_distributions` from the search child's search spaces."""
+    assert node.component is not None and node.children is not None
+    try:
+        if is_randomized(node.component.qualname):
+            space = randomized_search_space(node.children)
+            return ast.keyword(
+                arg="param_distributions",
+                value=ast.Dict(
+                    keys=[ast.Constant(value=key) for key in space],
+                    values=[_search_value_ast(value) for value in space.values()],
+                ),
+            )
+        return ast.keyword(arg="param_grid", value=_to_ast(finite_search_grid(node.children)))
+    except SearchLoweringError as exc:
+        raise CodegenError(str(exc), path=f"nodes[{node.id}].children") from exc
+
+def _search_value_ast(value: list[Any] | DistributionSpec) -> ast.expr:
+    """Emit a distribution as a `scipy.stats` call, or a finite choice list as a literal."""
+    if isinstance(value, DistributionSpec):
+        return ast.Call(
+            func=ast.Name(id=value.name, ctx=ast.Load()),
+            args=[ast.Constant(value=arg) for arg in value.args],
+            keywords=[],
+        )
+    return _to_ast(value)
+
+def _distribution_names(node: Node) -> set[str]:
+    """Return the `scipy.stats` names a randomized search node's code will import."""
+    if node.component is None or node.children is None:
+        return set()
+    if not is_randomized(node.component.qualname):
+        return set()
+    try:
+        space = randomized_search_space(node.children)
+    except SearchLoweringError:
+        return set()  # _emit_search raises the CodegenError for this node
+    return {value.name for value in space.values() if isinstance(value, DistributionSpec)}
 
 def _emit_component(node: Node, *, reg: Registry, root: Graph) -> ast.expr:
     """Emit an AST for a component node (estimator or transformer)."""

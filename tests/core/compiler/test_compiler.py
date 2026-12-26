@@ -9,6 +9,7 @@ from skudio.core.errors import CompilerError
 from skudio.core.ir import (
     ChoiceSpace,
     ComponentRef,
+    DistributionSpace,
     Edge,
     Graph,
     LiteralValue,
@@ -230,3 +231,51 @@ def test_grid_search_lowers_child_search_space() -> None:
     assert isinstance(compiled, GridSearchCV)
     assert getattr(compiled, "param_grid") == {"C": [0.1, 1.0]}
     assert getattr(compiled, "estimator").get_params()["C"] == 1.0
+
+
+def test_randomized_search_lowers_distributions() -> None:
+    """Test: DistributionSpace lowers to RandomizedSearchCV scipy distributions."""
+    # pylint: disable=import-outside-toplevel
+    from sklearn.model_selection import RandomizedSearchCV
+
+    child = _lr_node(params={
+        "C": SearchSpace(space=DistributionSpace(dist="loguniform", low=0.001, high=10)),
+        "max_iter": SearchSpace(space=DistributionSpace(dist="randint", low=100, high=200)),
+    })
+    search = Node(
+        id="search",
+        kind="search",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.model_selection.RandomizedSearchCV"
+        ),
+        params={"n_iter": LiteralValue(value=5)},
+        children=Graph(id="search_child", nodes=[child]),
+    )
+
+    compiled = compile_graph(Graph(id="g", name="search", nodes=[search]))
+
+    assert isinstance(compiled, RandomizedSearchCV)
+    assert getattr(compiled, "n_iter") == 5
+    distributions = getattr(compiled, "param_distributions")
+    assert distributions["C"].dist.name == "loguniform"
+    assert distributions["C"].rvs(size=50, random_state=0).min() >= 0.001
+    assert distributions["max_iter"].support() == (100, 200)
+    assert getattr(compiled, "estimator").get_params()["C"] == 1.0
+
+
+def test_grid_search_rejects_distribution_space() -> None:
+    """Test: GridSearchCV cannot be built from a continuous distribution."""
+    child = _lr_node(params={
+        "C": SearchSpace(space=DistributionSpace(dist="uniform", low=0, high=1)),
+    })
+    search = Node(
+        id="search",
+        kind="search",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.model_selection.GridSearchCV"
+        ),
+        children=Graph(id="search_child", nodes=[child]),
+    )
+
+    with pytest.raises(CompilerError):
+        compile_graph(Graph(id="g", name="search", nodes=[search]))

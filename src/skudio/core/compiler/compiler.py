@@ -21,7 +21,14 @@ from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
 from skudio.core.ir.nodes import Node
 from skudio.core.ir.params import LiteralValue, ParamValue, Reference, SearchSpace
-from skudio.core.search import SearchLoweringError, finite_search_grid, strip_search_spaces
+from skudio.core.search import (
+    DistributionSpec,
+    SearchLoweringError,
+    finite_search_grid,
+    is_randomized,
+    randomized_search_space,
+    strip_search_spaces,
+)
 from skudio.core.validator import validate, validation_context
 
 
@@ -131,7 +138,13 @@ def _wrap_search(node: Node, inner: Any, reg: Registry, root: Graph) -> Any:
 
     if grid is None and dists is None and node.children is not None:
         try:
-            grid = finite_search_grid(node.children)
+            if is_randomized(node.component.qualname):
+                dists = {
+                    key: _realize_distribution(value)
+                    for key, value in randomized_search_space(node.children).items()
+                }
+            else:
+                grid = finite_search_grid(node.children)
         except SearchLoweringError as exc:
             raise CompilerError(str(exc), path=f"nodes[{node.id}].children") from exc
     if grid is None and dists is None:
@@ -139,6 +152,16 @@ def _wrap_search(node: Node, inner: Any, reg: Registry, root: Graph) -> Any:
 
     key = "param_grid" if grid is not None else "param_distributions"
     return cls(inner, **{key: grid if grid is not None else dists}, **kwargs)
+
+
+def _realize_distribution(value: list[Any] | DistributionSpec) -> Any:
+    """Build the `scipy.stats` object a `DistibutionSpec` describes"""
+    if not isinstance(value, DistributionSpec):
+        return value
+
+    # pylint: disable=import-outside-toplevel
+    from scipy import stats
+    return getattr(stats, value.name)(*value.args)
 
 
 def _compile_search_child(node: Node, reg: Registry, root: Graph) -> Any:

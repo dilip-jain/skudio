@@ -9,6 +9,7 @@ from skudio.core.codegen.emit import emit_script
 from skudio.core.ir import (
     ChoiceSpace,
     ComponentRef,
+    DistributionSpace,
     Edge,
     Graph,
     LiteralValue,
@@ -236,3 +237,36 @@ def test_grid_search_codegen_lowers_child_search_space() -> None:
 
     ast.parse(code)
     assert "GridSearchCV(LogisticRegression(), param_grid={'C': [0.1, 1.0]})" in code
+
+
+def test_randomized_search_codegen_emits_distributions_and_imports() -> None:
+    """Test: Generated randomized search samples scipy distributions."""
+    child = Node(
+        id="lr",
+        kind="estimator",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.linear_model.LogisticRegression"
+        ),
+        params={
+            "C": SearchSpace(space=DistributionSpace(dist="loguniform", low=0.001, high=10)),
+            "max_iter": SearchSpace(space=DistributionSpace(dist="randint", low=100, high=200)),
+        },
+    )
+    search = Node(
+        id="search",
+        kind="search",
+        component=ComponentRef(
+            provider="sklearn", qualname="sklearn.model_selection.RandomizedSearchCV"
+        ),
+        params={"n_iter": LiteralValue(value=5)},
+        children=Graph(id="search_child", nodes=[child]),
+    )
+
+    code = emit_module(Graph(id="g", name="search", nodes=[search]))
+
+    ast.parse(code)
+    assert "from scipy.stats import loguniform, randint" in code
+    assert "param_distributions=" in code
+    assert "'C': loguniform(0.001, 10.0)" in code
+    assert "'max_iter': randint(100, 201)" in code
+    assert "param_grid" not in code
