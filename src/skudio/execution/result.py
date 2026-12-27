@@ -28,6 +28,28 @@ class Metrics(BaseModel):
     rmse: float | None = None
 
 
+class SearchCandidate(BaseModel):
+    """One hyperparameter combination scored by cross-validation."""
+    model_config = ConfigDict(extra="forbid")
+
+    rank: int
+    params: dict[str, Any]
+    # None when every fold failed for this candidate.
+    mean_score: float | None = None
+    std_score: float | None = None
+
+
+class SearchSummary(BaseModel):
+    """Outcome of a GridSearchCV or RandomizedSearchCV run, with a bounded candidate list."""
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: Literal["grid", "randomized"]
+    best_params: dict[str, Any]
+    best_score: float | None = None
+    n_candidates: int
+    candidates: list[SearchCandidate] = []
+
+
 class TrainingResult(BaseModel):
     """Everything a run produces, minus large arrays (which live on disk)."""
     model_config = ConfigDict(extra="forbid")
@@ -47,3 +69,4 @@ class TrainingResult(BaseModel):
     run_id: str | None = None
     extras: dict[str, Any] = {}
     evaluation: EvaluationConfig | None = None
+    search: SearchSummary | None = None
