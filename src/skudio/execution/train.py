@@ -26,7 +26,7 @@ from skudio.core.ir.graph import Graph
 from skudio.data.reader import dataset_hash, load_csv
 from skudio.execution.config import EvaluationConfig
 from skudio.execution.result import Metrics, TrainingResult
-from skudio.execution.tuning import summarize_search
+from skudio.execution.tuning import search_fit_count, summarize_search
 from skudio.experiments.persist import new_run_id, save_run
 from skudio.experiments.project import Project
 
@@ -57,6 +57,13 @@ def train_supervised(
     started = time.perf_counter()
     fitted_model: Any | None = None
     try:
+        fits = search_fit_count(graph)
+        if fits is not None and fits > config.max_search_fits:
+            raise ValueError(
+                f"Search needs {fits} models fits (candidate x cv folds), above the limit of "
+                f"{config.max_search_fits}; shrink the search or raise max_search_fits"
+            )
+
         df = load_csv(dataset_path)
         if target not in df.columns:
             raise ValueError(f"Target column {target!r} not in dataset")

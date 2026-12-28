@@ -18,6 +18,7 @@ class EvaluationConfig(BaseModel):
     cv: int | None = Field(default=None, gt=2, le=20)
     scoring: str | None = None
     stratify: bool = True
+    max_search_fits: int = Field(default=1000, ge=1)
 
     @model_validator(mode="after")
     def _validate_scoring(self) -> EvaluationConfig:
