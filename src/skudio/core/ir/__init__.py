@@ -6,6 +6,7 @@ from skudio.core.ir.canonical import canonical_json
 from skudio.core.ir.edges import Edge, NodeRef
 from skudio.core.ir.execution import execution_order
 from skudio.core.ir.graph import Graph
+from skudio.core.ir.migrate import load_graph
 from skudio.core.ir.nodes import NODE_KINDS, Node, NodeKind, UIHints
 from skudio.core.ir.params import (
     ChoiceSpace,
@@ -43,4 +44,5 @@ __all__ = [
     "UIHints",
     "canonical_json",
     "execution_order",
+    "load_graph",
 ]

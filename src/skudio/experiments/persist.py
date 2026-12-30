@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from skudio.core.codegen import emit_module
 from skudio.core.ir.canonical import canonical_json
 from skudio.core.ir.graph import Graph
+from skudio.core.ir.migrate import load_graph
 from skudio.execution.result import TrainingResult
 from skudio.experiments.project import Project, write_text_atomic
 
@@ -78,7 +79,7 @@ def save_run(
 def load_run(project: Project, run_id: str) -> tuple[Graph, TrainingResult]:
     """Return the '(graph, result)' pair persisted under 'run_id'."""
     d = project.run_dir(run_id)
-    graph = Graph.model_validate_json((d / "ir.json").read_text(encoding="utf-8"))
+    graph = load_graph((d / "ir.json").read_text(encoding="utf-8"))
     result = TrainingResult.model_validate_json((d / "result.json").read_text(encoding="utf-8"))
     return graph, result
 
