@@ -25,6 +25,7 @@ from skudio.data.reader import load_csv
 from skudio.execution.predict import PredictionError, batch_predict
 from skudio.execution.result import TrainingResult
 from skudio.execution.runner import run_training
+from skudio.experiments.compare import compare_runs
 from skudio.experiments.persist import list_runs, load_run
 from skudio.experiments.project import Project
 from skudio.server.token import verify_token
@@ -686,45 +687,35 @@ def _compare_runs_section(project_dir: Path) -> None:
     except FileNotFoundError:
         return
 
-    run_ids = list_runs(project)
-    if len(run_ids) < 2:
+    comparison = compare_runs(project)
+    if len(comparison.runs) + len(comparison.skipped) < 2:
         return
 
     st.divider()
     st.header("6. Compare runs")
+    if not comparison.runs:
+        st.caption("No successful runs to compare yet.")
+        return
 
-    rows: list[dict[str, Any]] = []
-    for rid in run_ids:
-        try:
-            graph, result = load_run(project, rid)
-        except Exception:  # pylint: disable=broad-except
-            continue
+    st.caption(f"Comparing {comparison.task} runs; best by {comparison.headline}.")
+    if comparison.mixed_datasets:
+        st.warning("These runs used different datasets, so scores are not strictly comparable.")
 
-        m = result.metrics
-        rows.append({
-            "run_id": rid,
-            "estimator": _estimator_short_name(graph),
-            "accuracy": m.accuracy,
-            "f1": m.f1,
-            "r2": m.r2,
-            "mae": m.mae,
-            "rmse": m.rmse,
-            "duration_s": round(result.duration_seconds, 2),
-        })
+    st.dataframe([
+        {
+            "run_id": run.run_id,
+            "estimator": run.estimator,
+            **run.metrics,
+            "duration_s": round(run.duration_seconds, 2),
+            "best": run.run_id == comparison.best_run_id,
+        }
+        for run in comparison.runs
+    ], width="stretch", hide_index=True)
 
-    # Drop metric columns that are entirely None (task-appropriate).
-    keep = [
-        k for k in ("accuracy", "f1", "r2", "mae", "rmse") if any(r[k] is not None for r in rows)
-    ]
-
-    displayed = [{
-        "run_id": r["run_id"],
-        "estimator": r["estimator"],
-        **{k: r[k] for k in keep},
-        "duration_s": r["duration_s"],
-    } for r in rows]
-
-    st.dataframe(displayed, width="stretch", hide_index=True)
+    if comparison.skipped:
+        with st.expander(f"{len(comparison.skipped)} run(s) not compared"):
+            for skipped in comparison.skipped:
+                st.write(f"`{skipped.run_id}` - {skipped.reason}")
 
 
 def _project_dir() -> Path:
