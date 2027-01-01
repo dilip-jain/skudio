@@ -22,6 +22,7 @@ from skudio.core.ir.graph import Graph
 from skudio.core.validator import validate
 from skudio.data.inspect import inspect_dataframe
 from skudio.data.reader import load_csv
+from skudio.data.selection import validate_selection
 from skudio.execution.predict import PredictionError, batch_predict
 from skudio.execution.result import TrainingResult
 from skudio.execution.runner import run_training
@@ -522,6 +523,15 @@ def _train_and_report(
         for issue in report.errors():
             st.write(f"- `{issue.path}` - {issue.message}")
         return
+
+    selection = validate_selection(df, target, numeric_cols + categorical_cols, task)
+    if not selection.ok:
+        st.error("Dataset selection is not ready for training:")
+        for issue in selection.errors():
+            st.write(f"- {issue.column or 'dataset'} - {issue.message}")
+        return
+    for issue in selection.warnings():
+        st.write(issue.message)
 
     project_dir = _project_dir()
     cv_folds = _cv_controls()
